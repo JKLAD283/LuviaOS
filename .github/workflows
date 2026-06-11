@@ -1,0 +1,69 @@
+name: Compile Linux Kernel 7.0.10 for Asus K50IN
+
+on:
+  workflow_dispatch: # GitHub panelinden elle başlatmak için
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 1. Gerekli Derleme Araçlarını Kur
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libncurses-dev bison flex libssl-dev libelf-dev dwarves bc wget xz-utils
+
+      - name: 2. Kernel 7.0.10 Kaynak Kodunu İndir ve Çıkart
+        run: |
+          wget https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.0.10.tar.xz
+          tar -xf linux-7.0.10.tar.xz
+
+      - name: 3. Asus K50IN Donanım Sürücülerini Çekirdeğe Göm (Built-in)
+        working-directory: ./linux-7.0.10
+        run: |
+          # Temel mimari yapılandırmasını oluştur
+          make defconfig
+          
+          # [GRAFİK] DRM, Framebuffer ve Nvidia GeForce G102M Sürücüsü (Nouveau)
+          ./scripts/config --enable CONFIG_DRM
+          ./scripts/config --enable CONFIG_FB
+          ./scripts/config --enable CONFIG_DRM_KMS_HELPER
+          ./scripts/config --enable CONFIG_DRM_FBDEV_EMULATION
+          ./scripts/config --enable CONFIG_DRM_NOUVEAU
+          
+          # [İŞLEMCİ & ANAKART] Intel Core 2 Duo ve nForce Yongası
+          ./scripts/config --enable CONFIG_MCORE2
+          ./scripts/config --enable CONFIG_PCI
+          ./scripts/config --enable CONFIG_SATA_AHCI
+          
+          # [SES] Realtek ALC662 (Intel HDA Yapısı)
+          ./scripts/config --enable CONFIG_SND
+          ./scripts/config --enable CONFIG_SND_HDA_INTEL
+          ./scripts/config --enable CONFIG_SND_HDA_CODEC_REALTEK
+          
+          # [İNTERNET] Realtek Ethernet ve Atheros Wi-Fi
+          ./scripts/config --enable CONFIG_NETDEVICES
+          ./scripts/config --enable CONFIG_WLAN
+          ./scripts/config --enable CONFIG_R8169
+          ./scripts/config --enable CONFIG_ATH9K
+          
+          # [GİRİŞ & KONTROL] Klavye, Touchpad ve Asus Özel Kısayol Tuşları (Fn)
+          ./scripts/config --enable CONFIG_INPUT_MOUSEDEV
+          ./scripts/config --enable CONFIG_MOUSE_PS2
+          ./scripts/config --enable CONFIG_KEYBOARD_ATKBD
+          ./scripts/config --enable CONFIG_ASUS_LAPTOP
+          ./scripts/config --enable CONFIG_X86_PLATFORM_DEVICES
+          
+          # Bağımlılıkları kontrol et ve eksikleri otomatik tamamla
+          make olddefconfig
+
+      - name: 4. Sadece bzImage Olarak Derle (Tek Dosya)
+        working-directory: ./linux-7.0.10
+        run: |
+          # İşlemci çekirdeklerini tam güç kullanarak sadece ana imajı üretir
+          make -j$(nproc) bzImage
+
+      - name: 5. Derlenen Tek Parça Çekirdeği (bzImage) İndirilebilir Yap
+        uses: actions/upload-artifact@v4
+        with:
+          name: asus-k50in-kernel-7.0.10
+          path: linux-7.0.10/arch/x86/boot/bzImage
